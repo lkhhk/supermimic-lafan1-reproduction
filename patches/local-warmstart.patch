@@ -1,0 +1,49 @@
+diff --git a/src/supermimic/runners/supermimic_runner.py b/src/supermimic/runners/supermimic_runner.py
+index 82aef5a..b292eff 100644
+--- a/src/supermimic/runners/supermimic_runner.py
++++ b/src/supermimic/runners/supermimic_runner.py
+@@ -52,6 +52,8 @@ class SuperMimicRunnerCfg:
+   wandb_project: str = "supermimic"
+   run_name: str | None = None
+   wandb_run_path: str | None = None
++  checkpoint_dir: str | None = None
++  """Local directory containing world_model.pt, actor.pt, and optionally critic.pt."""
+   headless: bool = True
+   buffer_size: int = 1000
+   representation: str = "gencoord"  # "gencoord" or "maxcoord"
+@@ -246,6 +248,17 @@ class SuperMimicRunner:
+ 
+     self._init_common()
+     self._init_policy()
++    if cfg.checkpoint_dir is not None:
++      checkpoint_dir = Path(cfg.checkpoint_dir).expanduser()
++      self.policy_learner.actor.load_state_dict(
++        torch.load(checkpoint_dir / "actor.pt", map_location=device, weights_only=True)
++      )
++      critic = getattr(self.policy_learner, "critic", None)
++      critic_path = checkpoint_dir / "critic.pt"
++      if critic is not None and critic_path.is_file():
++        critic.load_state_dict(
++          torch.load(critic_path, map_location=device, weights_only=True)
++        )
+ 
+     self.logger = Logger(
+       run_name=cfg.run_name,
+@@ -265,6 +278,17 @@ class SuperMimicRunner:
+ 
+     if self.cfg.wandb_run_path is not None:
+       load_wandb_checkpoint(self.cfg.wandb_run_path, wm, self.device)
++    if self.cfg.checkpoint_dir is not None:
++      if self.cfg.wandb_run_path is not None:
++        raise ValueError("Set only one of checkpoint_dir and wandb_run_path")
++      checkpoint_dir = Path(self.cfg.checkpoint_dir).expanduser()
++      wm.load_bundle(
++        torch.load(
++          checkpoint_dir / "world_model.pt",
++          map_location=self.device,
++          weights_only=True,
++        )
++      )
+ 
+     self.action_manager = self.env.unwrapped.action_manager
+     self.motion_cmd = self.env.unwrapped.command_manager.get_term("motion")
